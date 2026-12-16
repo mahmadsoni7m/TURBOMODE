@@ -13,7 +13,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.shrinkVertically
@@ -55,6 +59,55 @@ class MainActivity : ComponentActivity() {
             TurboApp()
         }
     }
+}
+
+@Composable
+fun NeonBackground(): Brush {
+    val transition = rememberInfiniteTransition(label = "neonBackground")
+
+    val glow by transition.animateFloat(
+        initialValue = 0.08f,
+        targetValue = 0.22f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5000),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "neonGlow"
+    )
+
+    return Brush.verticalGradient(
+        colors = listOf(
+            Color(0xFFFF1744).copy(alpha = glow),
+            Color(0xFF10101A),
+            Color(0xFF080A10)
+        )
+    )
+}
+
+@Composable
+fun PulseLogo() {
+    val transition = rememberInfiniteTransition(label = "logoPulse")
+
+    val scale by transition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.045f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1800),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logoScale"
+    )
+
+    Text(
+        "TURBOMODE",
+        modifier = Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
+        color = Red,
+        fontSize = 32.sp,
+        fontWeight = FontWeight.Black
+    )
 }
 
 @Composable
@@ -148,24 +201,13 @@ fun TurboApp() {
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF160D18),
-                            Color(0xFF090B12),
-                            Color(0xFF080A10)
-                        )
-                    )
+                    NeonBackground()
                 )
                 .verticalScroll(rememberScrollState())
                 .padding(18.dp)
         ) {
 
-            Text(
-                "TURBOMODE",
-                color = Red,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Black
-            )
+            PulseLogo()
 
             Text(
                 "ULTIMATE GAMING CONTROL",
@@ -272,13 +314,15 @@ fun TurboApp() {
                 MonitorCard(
                     "RAM USED",
                     String.format(Locale.US, "%.2f GB", usedRam),
-                    Modifier.weight(1f)
+                    Modifier.weight(1f),
+                    gamingMode = gamingMode
                 )
 
                 MonitorCard(
                     "RAM FREE",
                     String.format(Locale.US, "%.2f GB", freeRam),
-                    Modifier.weight(1f)
+                    Modifier.weight(1f),
+                    gamingMode = gamingMode
                 )
             }
 
@@ -287,7 +331,8 @@ fun TurboApp() {
             MonitorCard(
                 "INTERNET STATUS",
                 if (online) "CONNECTED" else "NO CONNECTION",
-                Modifier.fillMaxWidth()
+                Modifier.fillMaxWidth(),
+                gamingMode = gamingMode
             )
 
             Spacer(Modifier.height(22.dp))
@@ -482,8 +527,19 @@ fun TurboApp() {
 fun MonitorCard(
     title: String,
     value: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    gamingMode: Boolean = false
 ) {
+    val animatedBorderColor by animateColorAsState(
+        targetValue = if (gamingMode) {
+            Red.copy(alpha = 0.65f)
+        } else {
+            Color.White.copy(alpha = 0.12f)
+        },
+        animationSpec = tween(700),
+        label = "monitorNeonBorder"
+    )
+
     AnimatedVisibility(
         visible = true,
         modifier = modifier,
@@ -498,7 +554,7 @@ fun MonitorCard(
             shape = RoundedCornerShape(18.dp),
             border = BorderStroke(
                 1.dp,
-                Color.White.copy(alpha = 0.12f)
+                animatedBorderColor
             ),
             elevation = CardDefaults.cardElevation(
                 defaultElevation = 8.dp
