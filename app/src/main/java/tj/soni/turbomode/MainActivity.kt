@@ -11,6 +11,17 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,9 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
-private val Background = Color(0xFF090B10)
-private val Panel = Color(0xFF171B25)
-private val Red = Color(0xFFFF303D)
+private val Background = Color(0xFF080A10)
+private val Panel = Color(0xCC171C29)
+private val Red = Color(0xFFFF304F)
 private val White = Color(0xFFF5F5F5)
 private val Gray = Color(0xFF9299A8)
 
@@ -52,7 +63,37 @@ fun TurboApp() {
 
     var keepScreen by remember { mutableStateOf(false) }
     var brightness by remember { mutableFloatStateOf(1f) }
+    var gamingMode by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+
+    fun setGamingMode(enabled: Boolean) {
+        gamingMode = enabled
+        keepScreen = enabled
+        brightness = if (enabled) 1f else 0.7f
+
+        val activity = context as? Activity
+        activity?.window?.let { window ->
+            if (enabled) {
+                window.addFlags(
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                )
+            } else {
+                window.clearFlags(
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                )
+            }
+
+            val params = window.attributes
+            params.screenBrightness = brightness
+            window.attributes = params
+        }
+
+        message = if (enabled) {
+            "GAMING MODE фаъол шуд."
+        } else {
+            "GAMING MODE хомӯш шуд."
+        }
+    }
 
     val activityManager = context.getSystemService(
         Context.ACTIVITY_SERVICE
@@ -106,7 +147,15 @@ fun TurboApp() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Background)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF160D18),
+                            Color(0xFF090B12),
+                            Color(0xFF080A10)
+                        )
+                    )
+                )
                 .verticalScroll(rememberScrollState())
                 .padding(18.dp)
         ) {
@@ -129,6 +178,13 @@ fun TurboApp() {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(
+                    1.dp,
+                    Color.White.copy(alpha = 0.10f)
+                ),
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = 7.dp
+                ),
                 colors = CardDefaults.cardColors(
                     containerColor = Panel
                 )
@@ -157,6 +213,31 @@ fun TurboApp() {
                         color = White,
                         fontSize = 13.sp
                     )
+
+                    Spacer(Modifier.height(15.dp))
+
+                    val animatedGamingColor by animateColorAsState(
+                        targetValue = if (gamingMode) Color(0xFF238636) else Red,
+                        animationSpec = tween(durationMillis = 650),
+                        label = "gamingModeColor"
+                    )
+
+                    Button(
+                        onClick = {
+                            setGamingMode(!gamingMode)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = animatedGamingColor
+                        )
+                    ) {
+                        Text(
+                            if (gamingMode) "GAMING MODE: ACTIVE" else "ACTIVATE GAMING MODE",
+                            fontWeight = FontWeight.Black
+                        )
+                    }
 
                     Spacer(Modifier.height(15.dp))
 
@@ -240,6 +321,13 @@ fun TurboApp() {
             Spacer(Modifier.height(12.dp))
 
             Card(
+                border = BorderStroke(
+                    1.dp,
+                    Color.White.copy(alpha = 0.10f)
+                ),
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = 7.dp
+                ),
                 colors = CardDefaults.cardColors(
                     containerColor = Panel
                 ),
@@ -396,30 +484,47 @@ fun MonitorCard(
     value: String,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    AnimatedVisibility(
+        visible = true,
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Panel
+        enter = fadeIn(
+            animationSpec = tween(650)
+        ) + expandVertically(
+            animationSpec = tween(650)
         )
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(
+                1.dp,
+                Color.White.copy(alpha = 0.12f)
+            ),
+            elevation = CardDefaults.cardElevation(
+                defaultElevation = 8.dp
+            ),
+            colors = CardDefaults.cardColors(
+                containerColor = Panel
+            )
         ) {
-            Text(
-                title,
-                color = Gray,
-                fontSize = 11.sp
-            )
+            Column(
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Text(
+                    title,
+                    color = Gray,
+                    fontSize = 11.sp
+                )
 
-            Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(8.dp))
 
-            Text(
-                value,
-                color = Red,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
+                Text(
+                    value,
+                    color = Red,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
@@ -432,7 +537,14 @@ fun GameButton(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
+        border = BorderStroke(
+                    1.dp,
+                    Color.White.copy(alpha = 0.10f)
+                ),
+                elevation = CardDefaults.cardElevation(
+                    defaultElevation = 7.dp
+                ),
+                colors = CardDefaults.cardColors(
             containerColor = Panel
         )
     ) {
