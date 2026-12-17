@@ -15,13 +15,20 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.abs
 
 class FloatingMenuService : Service() {
 
     private lateinit var windowManager: WindowManager
-    private var floatingView: LinearLayout? = null
-    private var menuVisible = false
     private lateinit var params: WindowManager.LayoutParams
+
+    private var floatingView: LinearLayout? = null
+    private var handle: TextView? = null
+    private var menu: LinearLayout? = null
+    private var menuVisible = false
+    private var dragging = false
+
+    private val touchSlop = 10
 
     override fun onCreate() {
         super.onCreate()
@@ -38,31 +45,28 @@ class FloatingMenuService : Service() {
     private fun createFloatingMenu() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(12, 10, 12, 10)
+            setPadding(5, 5, 5, 5)
             background = GradientDrawable().apply {
                 setColor(Color.rgb(20, 24, 38))
-                cornerRadius = 28f
+                cornerRadius = 24f
                 setStroke(2, Color.rgb(255, 48, 79))
             }
         }
 
-        val handle = makeItem("T", 22).apply {
+        handle = makeItem("T", 22).apply {
             gravity = Gravity.CENTER
-            setPadding(12, 8, 12, 8)
-            setOnClickListener {
-                menuVisible = !menuVisible
-                updateMenu()
-            }
+            setPadding(15, 10, 15, 10)
+            alpha = 0.72f
         }
 
         root.addView(handle)
 
-        val menu = LinearLayout(this).apply {
+        menu = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
 
-        menu.addView(makeItem("TURBOMODE").apply {
+        menu?.addView(makeItem("TURBOMODE").apply {
             setOnClickListener {
                 val intent = packageManager.getLaunchIntentForPackage(packageName)
                 intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -70,7 +74,7 @@ class FloatingMenuService : Service() {
             }
         })
 
-        menu.addView(makeItem("DND SETTINGS").apply {
+        menu?.addView(makeItem("DND SETTINGS").apply {
             setOnClickListener {
                 val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -78,13 +82,16 @@ class FloatingMenuService : Service() {
             }
         })
 
-        menu.addView(makeItem("HIDE MENU").apply {
+        menu?.addView(makeItem("CLOSE MENU").apply {
             setOnClickListener {
-                stopSelf()
+                menuVisible = false
+                updateMenu()
+                snapToEdge()
             }
         })
 
         root.addView(menu)
+
         floatingView = root
 
         params = WindowManager.LayoutParams(
@@ -99,37 +106,57 @@ class FloatingMenuService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = 20
-            y = 250
+            y = 300
         }
 
-        root.setOnTouchListener(object : View.OnTouchListener {
-            private var startX = 0
-            private var startY = 0
-            private var touchX = 0f
-            private var touchY = 0f
-
-            override fun onTouch(view: View, event: MotionEvent): Boolean {
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        startX = params.x
-                        startY = params.y
-                        touchX = event.rawX
-                        touchY = event.rawY
-                        return true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        params.x = startX + (event.rawX - touchX).toInt()
-                        params.y = startY + (event.rawY - touchY).toInt()
-                        windowManager.updateViewLayout(root, params)
-                        return true
-                    }
+        handle?.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragging = false
+                    startX = params.x
+                    startY = params.y
+                    touchX = event.rawX
+                    touchY = event.rawY
+                    true
                 }
-                return false
+
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - touchX).toInt()
+                    val dy = (event.rawY - touchY).toInt()
+
+                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                        dragging = true
+                    }
+
+                    if (dragging) {
+                        params.x = (startX + dx).coerceAtLeast(0)
+                        params.y = (startY + dy).coerceAtLeast(0)
+                        updateOverlay()
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        snapToEdge()
+                    } else {
+                        menuVisible = !menuVisible
+                        updateMenu()
+                    }
+                    true
+                }
+
+                else -> true
             }
-        })
+        }
 
         windowManager.addView(root, params)
     }
+
+    private var startX = 0
+    private var startY = 0
+    private var touchX = 0f
+    private var touchY = 0f
 
     private fun makeItem(text: String, size: Int = 13): TextView {
         return TextView(this).apply {
@@ -142,10 +169,45 @@ class FloatingMenuService : Service() {
         }
     }
 
+    private fun updateOverlay() {
+        floatingView?.let {
+            try {
+                windowManager.updateViewLayout(it, params)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun updateMenu() {
-        val root = floatingView ?: return
-        val menu = root.getChildAt(1)
-        menu.visibility = if (menuVisible) View.VISIBLE else View.GONE
+        menu?.visibility = if (menuVisible) View.VISIBLE else View.GONE
+
+        handle?.apply {
+            alpha = if (menuVisible) 1f else 0.48f
+            textSize = if (menuVisible) 22f else 19f
+        }
+
+        floatingView?.setPadding(
+            if (menuVisible) 8 else 3,
+            if (menuVisible) 8 else 3,
+            if (menuVisible) 8 else 3,
+            if (menuVisible) 8 else 3
+        )
+
+        updateOverlay()
+    }
+
+    private fun snapToEdge() {
+        val view = floatingView ?: return
+        val screenWidth = resources.displayMetrics.widthPixels
+        val viewWidth = view.width.coerceAtLeast(1)
+
+        params.x = if (params.x + viewWidth / 2 < screenWidth / 2) {
+            0
+        } else {
+            screenWidth - viewWidth
+        }.coerceAtLeast(0)
+
+        updateOverlay()
     }
 
     override fun onDestroy() {
