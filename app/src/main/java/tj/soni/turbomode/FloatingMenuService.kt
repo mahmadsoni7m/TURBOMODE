@@ -1,6 +1,7 @@
 package tj.soni.turbomode
 
 import android.app.Service
+import android.app.NotificationManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -25,10 +26,14 @@ class FloatingMenuService : Service() {
     private var floatingView: LinearLayout? = null
     private var handle: TextView? = null
     private var menu: LinearLayout? = null
+    private var dndButton: TextView? = null
     private var menuVisible = false
     private var dragging = false
 
     private val touchSlop = 10
+
+    private val notificationManager: NotificationManager
+        get() = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 
     override fun onCreate() {
         super.onCreate()
@@ -74,11 +79,16 @@ class FloatingMenuService : Service() {
             }
         })
 
+        dndButton = makeItem("DND: CHECKING").apply {
+            setOnClickListener {
+                toggleDnd()
+            }
+        }
+        menu?.addView(dndButton)
+
         menu?.addView(makeItem("DND SETTINGS").apply {
             setOnClickListener {
-                val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(intent)
+                openDndSettings()
             }
         })
 
@@ -87,6 +97,13 @@ class FloatingMenuService : Service() {
                 menuVisible = false
                 updateMenu()
                 snapToEdge()
+            }
+        })
+
+        menu?.addView(makeItem("TURN OFF").apply {
+            setTextColor(Color.rgb(255, 70, 90))
+            setOnClickListener {
+                stopSelf()
             }
         })
 
@@ -151,6 +168,7 @@ class FloatingMenuService : Service() {
         }
 
         windowManager.addView(root, params)
+        refreshDndLabel()
     }
 
     private var startX = 0
@@ -169,6 +187,50 @@ class FloatingMenuService : Service() {
         }
     }
 
+    private fun toggleDnd() {
+        if (!notificationManager.isNotificationPolicyAccessGranted) {
+            openDndSettings()
+            return
+        }
+
+        try {
+            val current = notificationManager.currentInterruptionFilter
+            notificationManager.setInterruptionFilter(
+                if (current == NotificationManager.INTERRUPTION_FILTER_ALL) {
+                    NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                } else {
+                    NotificationManager.INTERRUPTION_FILTER_ALL
+                }
+            )
+            refreshDndLabel()
+        } catch (_: SecurityException) {
+            openDndSettings()
+        } catch (_: Exception) {
+            dndButton?.text = "DND: ERROR"
+        }
+    }
+
+    private fun refreshDndLabel() {
+        val granted = notificationManager.isNotificationPolicyAccessGranted
+
+        if (!granted) {
+            dndButton?.text = "DND: ALLOW ACCESS"
+            return
+        }
+
+        dndButton?.text =
+            if (notificationManager.currentInterruptionFilter ==
+                NotificationManager.INTERRUPTION_FILTER_ALL
+            ) "DND: OFF — TAP ON"
+            else "DND: ON — TAP OFF"
+    }
+
+    private fun openDndSettings() {
+        val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+    }
+
     private fun updateOverlay() {
         floatingView?.let {
             try {
@@ -185,6 +247,8 @@ class FloatingMenuService : Service() {
             alpha = if (menuVisible) 1f else 0.48f
             textSize = if (menuVisible) 22f else 19f
         }
+
+        if (menuVisible) refreshDndLabel()
 
         floatingView?.setPadding(
             if (menuVisible) 8 else 3,
