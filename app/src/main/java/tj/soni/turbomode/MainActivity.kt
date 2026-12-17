@@ -359,6 +359,43 @@ fun TurboApp() {
             Spacer(Modifier.height(24.dp))
 
             Text(
+                "FLOATING GAMING MENU",
+                color = White,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Button(
+                onClick = {
+                    if (android.provider.Settings.canDrawOverlays(context)) {
+                        context.startService(
+                            Intent(context, FloatingMenuService::class.java)
+                        )
+                        message = "Floating Menu фаъол шуд."
+                    } else {
+                        message = "Барои фаъол кардан иҷозати Display over other apps лозим аст."
+                        context.startActivity(
+                            Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:" + context.packageName)
+                            )
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Red
+                )
+            ) {
+                Text("ACTIVATE FLOATING MENU")
+            }
+
+            Spacer(Modifier.height(24.dp))
+
+            Text(
                 "GAMING TOOLS",
                 color = White,
                 fontWeight = FontWeight.Bold
