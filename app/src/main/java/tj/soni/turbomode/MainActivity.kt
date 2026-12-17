@@ -492,6 +492,42 @@ fun TurboApp() {
                     Spacer(Modifier.height(12.dp))
 
                     Text(
+                        "SCREEN PINNING",
+                        color = White,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        "Free Fire-ро дар экран нигоҳ дор, то тасодуфан аз бозӣ набароӣ.",
+                        color = Gray,
+                        fontSize = 11.sp
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    OutlinedButton(
+                        onClick = {
+                            message = "1. Танзимоти Screen Pinning-ро фаъол кун.\n\n2. Free Fire-ро кушо.\n\n3. Recent Apps-ро пахш кун.\n\n4. Нишонаи Free Fire-ро интихоб карда, Pin this app-ро пахш кун.\n\nБарои баромадан аз Pinning, тугмаҳои Back ва Recent Apps-ро якҷоя нигоҳ дор."
+                            try {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_SECURITY_SETTINGS)
+                                )
+                            } catch (e: Exception) {
+                                message = "Танзимоти Screen Pinning-ро аз Settings дастӣ ҷустуҷӯ кун."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("OPEN SCREEN PINNING SETTINGS")
+                    }
+
+                    HorizontalDivider(
+                        color = Gray.copy(alpha = 0.2f)
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Text(
                         "DO NOT DISTURB",
                         color = White
                     )
