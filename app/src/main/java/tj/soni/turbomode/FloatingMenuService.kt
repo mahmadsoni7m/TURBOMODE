@@ -8,7 +8,9 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
@@ -27,10 +29,27 @@ class FloatingMenuService : Service() {
     private var handle: TextView? = null
     private var menu: LinearLayout? = null
     private var dndButton: TextView? = null
+    private var timerLabel: TextView? = null
+    private var timerButton: TextView? = null
+
     private var menuVisible = false
     private var dragging = false
 
     private val touchSlop = 10
+    private val timerHandler = Handler(Looper.getMainLooper())
+
+    private var timerRunning = false
+    private var elapsedBeforeStart = 0L
+    private var timerStartedAt = 0L
+
+    private val timerRunnable = object : Runnable {
+        override fun run() {
+            if (timerRunning) {
+                refreshTimer()
+                timerHandler.postDelayed(this, 1000)
+            }
+        }
+    }
 
     private val notificationManager: NotificationManager
         get() = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -76,6 +95,23 @@ class FloatingMenuService : Service() {
                 val intent = packageManager.getLaunchIntentForPackage(packageName)
                 intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (intent != null) startActivity(intent)
+            }
+        })
+
+        timerLabel = makeItem("GAME TIME: 00:00:00", 13)
+        menu?.addView(timerLabel)
+
+        timerButton = makeItem("START TIMER").apply {
+            setTextColor(Color.rgb(80, 230, 150))
+            setOnClickListener {
+                toggleTimer()
+            }
+        }
+        menu?.addView(timerButton)
+
+        menu?.addView(makeItem("RESET TIMER").apply {
+            setOnClickListener {
+                resetTimer()
             }
         })
 
@@ -169,6 +205,7 @@ class FloatingMenuService : Service() {
 
         windowManager.addView(root, params)
         refreshDndLabel()
+        refreshTimer()
     }
 
     private var startX = 0
@@ -185,6 +222,50 @@ class FloatingMenuService : Service() {
             gravity = Gravity.CENTER
             setPadding(14, 12, 14, 12)
         }
+    }
+
+    private fun toggleTimer() {
+        if (timerRunning) {
+            elapsedBeforeStart += System.currentTimeMillis() - timerStartedAt
+            timerRunning = false
+            timerHandler.removeCallbacks(timerRunnable)
+        } else {
+            timerStartedAt = System.currentTimeMillis()
+            timerRunning = true
+            timerHandler.post(timerRunnable)
+        }
+
+        refreshTimer()
+    }
+
+    private fun resetTimer() {
+        timerRunning = false
+        timerHandler.removeCallbacks(timerRunnable)
+        elapsedBeforeStart = 0L
+        timerStartedAt = 0L
+        refreshTimer()
+    }
+
+    private fun refreshTimer() {
+        val elapsed = elapsedBeforeStart +
+            if (timerRunning) System.currentTimeMillis() - timerStartedAt else 0L
+
+        val totalSeconds = elapsed / 1000
+        val hours = totalSeconds / 3600
+        val minutes = (totalSeconds % 3600) / 60
+        val seconds = totalSeconds % 60
+
+        timerLabel?.text = String.format(
+            java.util.Locale.US,
+            "GAME TIME: %02d:%02d:%02d",
+            hours, minutes, seconds
+        )
+
+        timerButton?.text = if (timerRunning) "PAUSE TIMER" else "START TIMER"
+        timerButton?.setTextColor(
+            if (timerRunning) Color.rgb(255, 190, 70)
+            else Color.rgb(80, 230, 150)
+        )
     }
 
     private fun toggleDnd() {
@@ -248,7 +329,10 @@ class FloatingMenuService : Service() {
             textSize = if (menuVisible) 22f else 19f
         }
 
-        if (menuVisible) refreshDndLabel()
+        if (menuVisible) {
+            refreshDndLabel()
+            refreshTimer()
+        }
 
         floatingView?.setPadding(
             if (menuVisible) 8 else 3,
@@ -275,12 +359,15 @@ class FloatingMenuService : Service() {
     }
 
     override fun onDestroy() {
+        timerHandler.removeCallbacks(timerRunnable)
+
         floatingView?.let {
             try {
                 windowManager.removeView(it)
             } catch (_: Exception) {
             }
         }
+
         floatingView = null
         super.onDestroy()
     }
